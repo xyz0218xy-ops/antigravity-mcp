@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "gemini-pool": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/gemini-pool-mcp/dist/index.js"
+      ]
+    }
+  }
+}

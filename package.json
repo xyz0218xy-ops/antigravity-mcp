@@ -1,0 +1,58 @@
+{
+  "name": "gemini-pool-mcp",
+  "version": "1.2.0",
+  "description": "MCP server that pools and relays deep thinking across Google AI Studio Web, Gemini Desktop/Web, optional APIs, and local coding agents (Antigravity / Cursor / Claude).",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "gemini-pool-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "rules",
+    "scripts",
+    "一键安装配置.bat",
+    "quickstart.sh",
+    "config.example.json",
+    "mcp_config.snippet.json",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "gemini",
+    "ai-studio",
+    "antigravity",
+    "quota-pool",
+    "handoff",
+    "agent-orchestration",
+    "playwright"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "quickstart": "npm run build && node dist/index.js quickstart",
+    "setup": "node dist/index.js setup",
+    "login": "node dist/index.js login",
+    "doctor": "node dist/index.js doctor",
+    "status": "node dist/index.js status",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc && tsc -p tsconfig.test.json && node --test dist-test/tests/*.test.js",
+    "prepublishOnly": "npm run test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "playwright-core": "^1.52.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "priority": ["aistudio_api", "bonus_api", "gemini", "aistudio"],
+  "handoffThreshold": 10,
+  "maxHandoffs": 4,
+  "pools": {
+    "aistudio_api": {
+      "enabled": false,
+      "apiKeys": [],
+      "model": "gemini-2.5-pro",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "dailyLimit": 100,
+      "resetHourLocal": 0,
+      "cooldownMinutes": 60
+    },
+    "bonus_api": {
+      "enabled": false,
+      "protocol": "gemini",
+      "apiKeys": [],
+      "model": "gemini-2.5-pro",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "dailyLimit": 200,
+      "totalQuotaLimit": null,
+      "resetHourLocal": 0,
+      "cooldownMinutes": 60
+    },
+    "aistudio": {
+      "enabled": false,
+      "dailyLimit": 100,
+      "resetHourLocal": 0,
+      "cooldownMinutes": 60,
+      "url": "https://aistudio.google.com/prompts/new_chat"
+    },
+    "gemini": {
+      "enabled": true,
+      "dailyLimit": 50,
+      "resetHourLocal": 0,
+      "cooldownMinutes": 60,
+      "url": "https://gemini.google.com/app",
+      "mode": "task",
+      "preferredModel": "Gemini 4 Neon",
+      "reasoningEffort": "High",
+      "preferDesktopApp": true,
+      "appCdpPort": 9229,
+      "appShortcutPath": "",
+      "appExecutablePath": ""
+    }
+  },
+  "browser": {
+    "executablePath": "",
+    "userDataDir": "./data/browser-profile",
+    "headless": false,
+    "responseTimeoutMs": 140000,
+    "stabilityMs": 2500
+  },
+  "selectors": {
+    "aiStudio": {
+      "input": [
+        "textarea[aria-label*='prompt' i]",
+        "textarea[placeholder*='Type something' i]",
+        "textarea[placeholder*='Start typing' i]",
+        "ms-autosize-textarea textarea",
+        "ms-prompt-box textarea",
+        "div[contenteditable='true'][role='textbox']",
+        "textarea"
+      ],
+      "submit": [
+        "button[aria-label='Run']",
+        "button[aria-label*='Run prompt' i]",
+        "run-button button",
+        "button.run-button",
+        "button[type='submit']"
+      ],
+      "stopIndicator": [
+        "button[aria-label*='Stop' i]",
+        "button:has-text('Stop')",
+        "mat-progress-bar",
+        "[aria-busy='true']"
+      ],
+      "responseTurn": [
+        "ms-chat-turn:has(.model-prompt-container)",
+        "ms-chat-turn[data-turn-role='Model']",
+        "ms-chat-turn[data-turn-role='model']",
+        ".chat-turn-container.model",
+        "[data-message-author-role='model']"
+      ],
+      "quotaErrorKeywords": [
+        "quota exceeded",
+        "rate limit exceeded",
+        "you've reached your rate limit",
+        "you have reached your rate limit",
+        "resource has been exhausted",
+        "resource_exhausted",
+        "too many requests",
+        "free quota",
+        "已达到速率限制",
+        "配额已用尽",
+        "超出配额",
+        "已达上限",
+        "请求过于频繁"
+      ]
+    },
+    "gemini": {
+      "input": [
+        "div.ql-editor[contenteditable='true']",
+        "rich-textarea div[contenteditable='true']",
+        "div[contenteditable='true'][role='textbox']",
+        "textarea[aria-label*='prompt' i]",
+        "textarea"
+      ],
+      "submit": [
+        "gem-icon-button.send-button button",
+        "input-area-v2 button[aria-label='发送']",
+        "input-area-v2 button[aria-label*='Send message' i]",
+        "button[aria-label='发送']",
+        "button[aria-label*='Send message' i]",
+        "button.send-button",
+        "button[type='submit']"
+      ],
+      "stopIndicator": [
+        "button[aria-label*='Stop response' i]",
+        "button[aria-label*='停止生成' i]",
+        "button[aria-label*='Stop' i]",
+        ".loading-indicator",
+        "[aria-busy='true']"
+      ],
+      "responseTurn": [
+        "model-response",
+        "message-content.model-response-text",
+        "[data-message-author-role='model']",
+        ".model-response-text"
+      ],
+      "quotaErrorKeywords": [
+        "reached your limit",
+        "reached your usage limit",
+        "you've reached your",
+        "you’ve reached your",
+        "limit for gemini",
+        "try again later",
+        "too many requests",
+        "已达到使用上限",
+        "已达使用上限",
+        "使用次数已达上限",
+        "已达到上限",
+        "请求过于频繁"
+      ]
+    }
+  }
+}

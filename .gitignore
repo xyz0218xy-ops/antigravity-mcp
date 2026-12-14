@@ -1,0 +1,24 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-test/
+
+# Runtime state, Google login cookies & user-local config (NEVER COMMIT)
+data/
+browser-profile/
+config.json
+*.bak*
+*.lock
+*.tmp.*
+
+# Environment & logs
+.env
+.env.*
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
