@@ -43,7 +43,7 @@
     "doctor": "node dist/index.js doctor",
     "status": "node dist/index.js status",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
-    "test": "tsc && tsc -p tsconfig.test.json && node --test dist-test/tests/*.test.js",
+    "test": "tsc && tsc -p tsconfig.test.json && node scripts/run-tests.mjs",
     "prepublishOnly": "npm run test"
   },
   "dependencies": {
