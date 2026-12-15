@@ -93,7 +93,7 @@ export async function resolveWindowsShortcut(lnkPath: string): Promise<string | 
       ],
       {
         env: { ...process.env, GEMINI_LNK_PATH: lnkPath },
-        timeout: 5000,
+        timeout: 12000,
       }
     );
     const target = stdout.trim();

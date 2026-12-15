@@ -100,6 +100,16 @@ async function startMcpServer(): Promise<void> {
         .string()
         .optional()
         .describe("Optional session ID to continue or relay an existing thinking chain."),
+      workspace: z
+        .string()
+        .optional()
+        .describe(
+          "Current project/workspace path; when session_id is omitted (e.g. after /compact or restart), auto-resumes the latest Gemini conversation for this workspace."
+        ),
+      chat_url: z
+        .string()
+        .optional()
+        .describe("Optional explicit Gemini/AI Studio conversation URL to continue directly inside that chat."),
       preferred_pool: POOL_ENUM.optional().describe(
         "Optional preferred starting pool (must be enabled in config.json)."
       ),
@@ -116,6 +126,8 @@ async function startMcpServer(): Promise<void> {
           task: args.task,
           context: args.context,
           sessionId: args.session_id,
+          workspace: args.workspace,
+          chatUrl: args.chat_url,
           preferredPool: args.preferred_pool,
           forceHandoff: args.force_handoff,
         });

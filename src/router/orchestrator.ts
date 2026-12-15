@@ -165,7 +165,20 @@ export class PoolOrchestrator {
       throw new Error("Task must not be empty.");
     }
 
-    const session = this.sessions.getOrCreate(req.sessionId, cleanTask);
+    // If caller didn't pass session_id (e.g. after /compact or restart), auto-resume latest session for this workspace
+    const matchedByWorkspace =
+      !req.sessionId && req.workspace ? this.sessions.findLatestByWorkspace(req.workspace) : null;
+    const session = matchedByWorkspace
+      ? matchedByWorkspace
+      : this.sessions.getOrCreate(req.sessionId, cleanTask, req.workspace);
+
+    if (matchedByWorkspace) {
+      logger.info("Auto-resumed existing session by workspace", {
+        workspace: req.workspace,
+        sessionId: session.sessionId,
+        poolUrls: session.poolUrls ?? {},
+      });
+    }
     const excludedPools = new Set<PoolId>();
     const currentCallOutputs: string[] = [];
     let authFailureCount = 0;
@@ -217,6 +230,9 @@ export class PoolOrchestrator {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const provider = this.providers[currentPool]!;
+      if (req.chatUrl && req.chatUrl.trim()) {
+        this.sessions.setPoolUrl(session, currentPool, req.chatUrl);
+      }
       const savedChatUrl = session.poolUrls?.[currentPool];
       const prompt = session.handoffPacket
         ? buildResumePrompt(effectiveTask, session.handoffPacket, req.context)

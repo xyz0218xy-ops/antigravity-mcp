@@ -13,6 +13,11 @@ export function sanitizeSessionId(raw?: string): string {
   return cleaned || `sess_${Date.now()}`;
 }
 
+export function normalizeWorkspaceKey(raw?: string): string | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  return raw.trim().replace(/[\\/]+/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
 export class SessionStore {
   private readonly sessionsDir: string;
 
@@ -26,7 +31,8 @@ export class SessionStore {
     return path.join(this.sessionsDir, `${sanitizeSessionId(sessionId)}.json`);
   }
 
-  getOrCreate(sessionIdRaw: string | undefined, originalTask: string): SessionRecord {
+  getOrCreate(sessionIdRaw: string | undefined, originalTask: string, workspace?: string): SessionRecord {
+    const normWs = normalizeWorkspaceKey(workspace);
     const sessionId = sanitizeSessionId(sessionIdRaw);
     const filePath = this.getFilePath(sessionId);
     if (fs.existsSync(filePath)) {
@@ -35,6 +41,10 @@ export class SessionStore {
         if (parsed && parsed.sessionId) {
           parsed.turns = Array.isArray(parsed.turns) ? parsed.turns : [];
           parsed.history = Array.isArray(parsed.history) ? parsed.history : [];
+          if (normWs && !parsed.workspace) {
+            parsed.workspace = normWs;
+            this.save(parsed);
+          }
           return parsed;
         }
       } catch {
@@ -44,6 +54,7 @@ export class SessionStore {
     const now = new Date().toISOString();
     const record: SessionRecord = {
       sessionId,
+      ...(normWs ? { workspace: normWs } : {}),
       originalTask,
       createdAt: now,
       updatedAt: now,
@@ -116,6 +127,18 @@ export class SessionStore {
     record.poolUrls = record.poolUrls ?? {};
     record.poolUrls[pool] = chatUrl.trim();
     this.save(record);
+  }
+
+  findLatestByWorkspace(workspace?: string): SessionRecord | null {
+    const normWs = normalizeWorkspaceKey(workspace);
+    if (!normWs) return null;
+    const recent = this.listRecent(50);
+    // Prefer sessions that already have a persisted web chatUrl
+    const withUrl = recent.find(
+      (s) => normalizeWorkspaceKey(s.workspace) === normWs && s.poolUrls && Object.keys(s.poolUrls).length > 0
+    );
+    if (withUrl) return withUrl;
+    return recent.find((s) => normalizeWorkspaceKey(s.workspace) === normWs) ?? null;
   }
 
   listRecent(limit = 10): SessionRecord[] {

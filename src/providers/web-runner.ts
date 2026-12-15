@@ -584,6 +584,33 @@ function sameChatUrl(a: string, b: string): boolean {
   }
 }
 
+async function resolvePersistedChatUrl(page: Page, pool: PoolId): Promise<string | undefined> {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    const current = page.url();
+    if (isPersistedChatUrl(pool, current)) {
+      return current;
+    }
+    await page.waitForTimeout(300);
+  }
+
+  // Fallback for Gemini: read top conversation link in sidebar if URL pushState is delayed
+  if (pool === "gemini") {
+    try {
+      const href = await page
+        .locator("a[href^='/app/'], conversations-list a[href*='/app/']")
+        .first()
+        .getAttribute("href");
+      if (href && /^\/app\/[a-zA-Z0-9_-]+/.test(href)) {
+        return `https://gemini.google.com${href}`;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return undefined;
+}
+
 export async function runWebPromptDetailed(
   page: Page,
   opts: WebPromptOptions
@@ -744,15 +771,11 @@ export async function runWebPromptDetailed(
           pool,
           chars: lastText.length,
         });
-        let resolvedChatUrl = page.url();
-        if (!isPersistedChatUrl(pool, resolvedChatUrl)) {
-          await page.waitForTimeout(600);
-          resolvedChatUrl = page.url();
-        }
+        const chatUrlOut = await resolvePersistedChatUrl(page, pool);
         return {
           text: lastText,
           uiState,
-          chatUrl: isPersistedChatUrl(pool, resolvedChatUrl) ? resolvedChatUrl : undefined,
+          chatUrl: chatUrlOut,
         };
       }
     }
@@ -763,11 +786,11 @@ export async function runWebPromptDetailed(
       pool,
       chars: lastText.length,
     });
-    const resolvedChatUrl = page.url();
+    const chatUrlOut = await resolvePersistedChatUrl(page, pool);
     return {
       text: lastText,
       uiState,
-      chatUrl: isPersistedChatUrl(pool, resolvedChatUrl) ? resolvedChatUrl : undefined,
+      chatUrl: chatUrlOut,
     };
   }
 

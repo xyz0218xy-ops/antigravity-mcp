@@ -164,6 +164,39 @@ describe("PoolOrchestrator", () => {
     assert.match(seenOpts[1].prompt, /Add TTL eviction/);
   });
 
+  it("auto-resumes existing Gemini conversation by workspace when sessionId is omitted", async () => {
+    const seenOpts: Array<{ chatUrl?: string; startNewChat?: boolean; prompt: string }> = [];
+    const { orchestrator } = setup({
+      aistudioRemaining: 5,
+      geminiRemaining: 25,
+      geminiThink: async (prompt, opts) => {
+        seenOpts.push({ chatUrl: opts?.chatUrl, startNewChat: opts?.startNewChat, prompt });
+        return {
+          text: "Done in existing chat\nSTATUS: DONE",
+          transport: "gemini_web",
+          needsContinue: false,
+          chatUrl: "https://gemini.google.com/app/ws_chat_001",
+        };
+      },
+    });
+
+    const t1 = await orchestrator.think({
+      task: "Initial module setup",
+      workspace: "C:\\Users\\Public\\Demo\\ProjectA",
+    });
+    assert.equal(seenOpts[0].startNewChat, true);
+
+    // Simulate post-/compact or restart: caller omits sessionId, only passes workspace
+    const t2 = await orchestrator.think({
+      task: "Add unit tests in same Gemini thread",
+      workspace: "c:/users/public/demo/projecta/",
+    });
+    assert.equal(t2.sessionId, t1.sessionId);
+    assert.equal(seenOpts[1].chatUrl, "https://gemini.google.com/app/ws_chat_001");
+    assert.equal(seenOpts[1].startNewChat, false);
+    assert.match(seenOpts[1].prompt, /Add unit tests in same Gemini thread/);
+  });
+
   it("routes directly to Gemini when AI Studio is below 10", async () => {
     const { orchestrator, ledger } = setup({ aistudioRemaining: 9, geminiRemaining: 15 });
     const res = await orchestrator.think({ task: "Fix auth bug" });

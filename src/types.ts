@@ -69,6 +69,7 @@ export interface SessionTurn {
 
 export interface SessionRecord {
   sessionId: string;
+  workspace?: string;
   originalTask: string;
   createdAt: string;
   updatedAt: string;
@@ -86,6 +87,8 @@ export interface ThinkRequest {
   task: string;
   context?: string;
   sessionId?: string;
+  workspace?: string;
+  chatUrl?: string;
   preferredPool?: PoolId;
   forceHandoff?: boolean;
 }
