@@ -392,13 +392,13 @@ async function applyGeminiUiOptions(
   const notes: string[] = [];
 
   // 1. Mode switch: "task" (任务模式) vs "chat" (对话模式)
-  // Wait briefly for Angular to hydrate chat-spark-toggle on cold page load
+  // Wait patiently (up to 20s on slow networks; returns immediately once visible) for Angular hydration
   if (ui.mode === "task" || ui.mode === "chat") {
     const labels = ui.mode === "task" ? ["任务", "Tasks", "Task"] : ["对话", "Chat"];
     await findFirstVisible(
       page,
       ["chat-spark-toggle button.gem-segmented-button-action", "button.gem-segmented-button-action"],
-      7000
+      20_000
     );
     let clicked = false;
     for (const label of labels) {
@@ -452,7 +452,7 @@ async function applyGeminiUiOptions(
         "button[aria-label*='模型']",
         "button[aria-label*='model' i]",
       ],
-      7000
+      20_000
     );
 
     const modelTokens = ui.preferredModel
@@ -604,10 +604,10 @@ export async function runWebPromptDetailed(
   const hasSavedChat = Boolean(chatUrl && isPersistedChatUrl(pool, chatUrl));
   if (hasSavedChat && chatUrl) {
     if (!sameChatUrl(page.url(), chatUrl)) {
-      await page.goto(chatUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
+      await page.goto(chatUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
     }
   } else if (startNewChat || !page.url().startsWith(new URL(url).origin)) {
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
   }
 
   await page.waitForTimeout(1000);
@@ -624,7 +624,7 @@ export async function runWebPromptDetailed(
     throw new PoolQuotaExhaustedError(pool, preBanner);
   }
 
-  const input = await findFirstVisible(page, selectors.input, 15_000);
+  const input = await findFirstVisible(page, selectors.input, 30_000);
   if (!input) {
     await checkAuthOrCaptcha(page, pool, url);
     if (await hasVisibleSignInButton(page)) {
