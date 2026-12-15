@@ -213,6 +213,7 @@ export interface AppConfig {
       preferredModel: string;
       reasoningEffort: string;
       preferDesktopApp: boolean;
+      appWindowMode: boolean;
       appCdpPort: number;
       appShortcutPath: string;
       appExecutablePath: string;

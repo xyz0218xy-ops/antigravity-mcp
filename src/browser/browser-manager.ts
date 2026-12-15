@@ -144,7 +144,7 @@ export class BrowserManager {
     }
   }
 
-  private async ensureContext(headlessOverride?: boolean): Promise<BrowserContext> {
+  private async ensureContext(headlessOverride?: boolean, useAppWindow = true): Promise<BrowserContext> {
     if (this.context) {
       try {
         this.context.pages();
@@ -179,15 +179,26 @@ export class BrowserManager {
         cdpPort,
       });
 
+      const useStandaloneApp =
+        useAppWindow &&
+        !desiredHeadless &&
+        this.config.pools.gemini.enabled &&
+        this.config.pools.gemini.appWindowMode;
+
+      const args = [
+        "--disable-blink-features=AutomationControlled",
+        `--remote-debugging-port=${cdpPort}`,
+        "--remote-debugging-address=127.0.0.1",
+      ];
+      if (useStandaloneApp) {
+        args.push(`--app=${this.config.pools.gemini.url}`);
+      }
+
       const ctx = await chromium.launchPersistentContext(this.config.browser.userDataDir, {
         executablePath,
         headless: desiredHeadless,
         viewport: null,
-        args: [
-          "--disable-blink-features=AutomationControlled",
-          `--remote-debugging-port=${cdpPort}`,
-          "--remote-debugging-address=127.0.0.1",
-        ],
+        args,
       });
 
       this.ownsPersistentContext = true;
@@ -298,7 +309,7 @@ export class BrowserManager {
     if (this.context && this.config.browser.headless && this.ownsPersistentContext) {
       await this.close();
     }
-    await this.ensureContext(false);
+    await this.ensureContext(false, false);
     const opened: string[] = [];
 
     if (target === "both" || target === "aistudio") {

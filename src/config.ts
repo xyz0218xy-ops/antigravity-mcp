@@ -298,6 +298,7 @@ export function createDefaultConfig(projectRoot = resolveProjectRoot()): AppConf
         preferredModel: "Gemini 4 Neon",
         reasoningEffort: "High",
         preferDesktopApp: true,
+        appWindowMode: true,
         appCdpPort: 9229,
         appShortcutPath: "",
         appExecutablePath: "",
@@ -460,6 +461,8 @@ export function loadConfig(configPathOverride?: string): AppConfig {
             : defaults.pools.gemini.reasoningEffort,
         preferDesktopApp:
           raw.pools?.gemini?.preferDesktopApp ?? defaults.pools.gemini.preferDesktopApp,
+        appWindowMode:
+          raw.pools?.gemini?.appWindowMode ?? defaults.pools.gemini.appWindowMode,
         appCdpPort: clampInt(raw.pools?.gemini?.appCdpPort, defaults.pools.gemini.appCdpPort, 1024),
         appShortcutPath: raw.pools?.gemini?.appShortcutPath
           ? expandEnvPath(String(raw.pools.gemini.appShortcutPath))
