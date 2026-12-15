@@ -443,7 +443,7 @@ export async function runQuickstartCommand(args: string[]): Promise<number> {
   const config = loadConfig();
   const alreadyLoggedIn = hasSavedLoginMarker(config.dataDir, config.browser.userDataDir);
 
-  writeOut("\n▶ [第 3/3 步] 检查 Google 网页池登录状态...");
+  writeOut("\n▶ [第 3/3 步] 检查 Google 网页端登录状态（无论是否有客户端，首次部署均需完成网页登录作兜底）...");
   if (dryRun || skipLogin) {
     writeOut("[跳过] 已按参数跳过浏览器登录步骤。");
   } else if (alreadyLoggedIn && !forceLogin) {

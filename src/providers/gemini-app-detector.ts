@@ -16,8 +16,66 @@ export interface GeminiAppDetection {
   processRunning: boolean;
   cdpEndpoint: string | null;
   cdpReachable: boolean;
+  cdpUnsupported?: boolean;
   recommendedTransport: "gemini_app" | "gemini_web";
   notes: string;
+}
+
+interface CdpProbeCache {
+  executablePath: string;
+  size: number;
+  mtimeMs: number;
+  cdpSupported: boolean;
+  checkedAt: string;
+}
+
+function getProbeCachePath(dataDir: string): string {
+  return path.join(dataDir, "desktop-cdp-probe.json");
+}
+
+function readBinarySignature(exePath: string): { size: number; mtimeMs: number } | null {
+  try {
+    const st = fs.statSync(exePath);
+    return { size: st.size, mtimeMs: Math.round(st.mtimeMs) };
+  } catch {
+    return null;
+  }
+}
+
+export function isBinaryMarkedCdpUnsupported(dataDir: string, exePath: string): boolean {
+  const sig = readBinarySignature(exePath);
+  if (!sig) return false;
+  const cachePath = getProbeCachePath(dataDir);
+  if (!fs.existsSync(cachePath)) return false;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cachePath, "utf8")) as CdpProbeCache;
+    return (
+      parsed.executablePath === exePath &&
+      parsed.size === sig.size &&
+      parsed.mtimeMs === sig.mtimeMs &&
+      parsed.cdpSupported === false
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function recordBinaryCdpProbe(dataDir: string, exePath: string, cdpSupported: boolean): void {
+  const sig = readBinarySignature(exePath);
+  if (!sig) return;
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    const payload: CdpProbeCache = {
+      executablePath: exePath,
+      size: sig.size,
+      mtimeMs: sig.mtimeMs,
+      cdpSupported,
+      checkedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(getProbeCachePath(dataDir), JSON.stringify(payload, null, 2), "utf8");
+  } catch {
+    // non-fatal
+  }
 }
 
 export async function resolveWindowsShortcut(lnkPath: string): Promise<string | null> {
@@ -155,9 +213,13 @@ export async function detectGeminiDesktopApp(config: AppConfig): Promise<GeminiA
   const processRunning = installed ? await isGeminiProcessRunning() : false;
   const cdpEndpoint = await probeCdpEndpoint(geminiCfg.appCdpPort);
   const cdpReachable = Boolean(cdpEndpoint);
+  const cdpUnsupported =
+    installed && executablePath && !cdpReachable
+      ? isBinaryMarkedCdpUnsupported(config.dataDir, executablePath)
+      : false;
 
   let recommendedTransport: "gemini_app" | "gemini_web" = "gemini_web";
-  let notes = "未检测到本机 Gemini 桌面应用端，将默认使用持久化浏览器中的 Gemini 网页端。";
+  let notes = "未检测到本机 Gemini 桌面应用端，将使用持久化浏览器中的 Gemini 网页端。";
 
   if (cdpReachable) {
     recommendedTransport = "gemini_app";
@@ -165,11 +227,15 @@ export async function detectGeminiDesktopApp(config: AppConfig): Promise<GeminiA
   } else if (installed && !geminiCfg.preferDesktopApp) {
     recommendedTransport = "gemini_web";
     notes = `已检测到 Gemini 应用端 (${executablePath})，但配置 preferDesktopApp=false，使用 Gemini 网页端。`;
+  } else if (installed && cdpUnsupported) {
+    recommendedTransport = "gemini_web";
+    notes = `已检测到 Gemini 应用端 (${executablePath})，但官方客户端二进制禁用了远程调试端口 (Electron Fuses)，已自动无缝使用已登录的 Gemini 网页端（共用同一配额池）。`;
   } else if (installed && processRunning && !cdpReachable) {
     recommendedTransport = "gemini_web";
-    notes = `已检测到 Gemini 应用端正在运行，但未开启 --remote-debugging-port=${geminiCfg.appCdpPort}；为避免关闭或打断你当前窗口，已自动无缝回退到 Gemini 网页端（共用同一配额池）。`;
+    notes = `已检测到 Gemini 应用端正在后台运行，但未开启 --remote-debugging-port=${geminiCfg.appCdpPort}；为避免关闭或打断你当前窗口，已自动无缝回退到 Gemini 网页端（共用同一配额池）。`;
   } else if (installed) {
-    notes = `已检测到 Gemini 应用端 (${executablePath})，调用时将尝试以调试端口 ${geminiCfg.appCdpPort} 拉起；若应用本身禁用了调试端口，会自动无缝回退到 Gemini 网页端。`;
+    recommendedTransport = "gemini_app";
+    notes = `已检测到 Gemini 应用端 (${executablePath}) 且当前未运行，调用时将自动拉起客户端并尝试以调试端口 ${geminiCfg.appCdpPort} 接入；若客户端本身禁用了调试端口，会自动回退到已登录的 Gemini 网页端。`;
   }
 
   return {
@@ -180,6 +246,7 @@ export async function detectGeminiDesktopApp(config: AppConfig): Promise<GeminiA
     processRunning,
     cdpEndpoint,
     cdpReachable,
+    cdpUnsupported,
     recommendedTransport,
     notes,
   };
@@ -201,6 +268,13 @@ export async function ensureGeminiAppCdp(config: AppConfig): Promise<string | nu
     return null;
   }
 
+  if (info.cdpUnsupported) {
+    logger.debug("Skipping desktop app CDP launch (binary previously probed as CDP-disabled); using web transport", {
+      executablePath: info.executablePath,
+    });
+    return null;
+  }
+
   // Never kill or restart a user's running Gemini desktop window just to inject a debug flag.
   if (info.processRunning) {
     logger.info("Gemini desktop app is already running without CDP; falling back to web transport", {
@@ -210,7 +284,7 @@ export async function ensureGeminiAppCdp(config: AppConfig): Promise<string | nu
   }
 
   try {
-    logger.info("Launching Gemini desktop app with remote debugging port", {
+    logger.info("Auto-launching Gemini desktop app with remote debugging port", {
       executablePath: info.executablePath,
       port,
     });
@@ -221,16 +295,25 @@ export async function ensureGeminiAppCdp(config: AppConfig): Promise<string | nu
     });
     child.unref();
 
-    const deadline = Date.now() + 6000;
+    const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 400));
       const ep = await probeCdpEndpoint(port);
       if (ep) {
+        recordBinaryCdpProbe(config.dataDir, info.executablePath, true);
         logger.info("Gemini desktop app CDP endpoint ready", { ep });
         return ep;
       }
     }
-    logger.info("Gemini desktop app launched but CDP port did not open; falling back to web");
+
+    if (await isGeminiProcessRunning()) {
+      recordBinaryCdpProbe(config.dataDir, info.executablePath, false);
+      logger.info(
+        "Gemini desktop app launched but refused CDP port (Electron Fuses); cached probe and falling back to web"
+      );
+    } else {
+      logger.info("Gemini desktop app launched but CDP port did not open; falling back to web");
+    }
   } catch (err) {
     logger.warn("Failed to launch Gemini desktop app for CDP", {
       error: err instanceof Error ? err.message : String(err),
