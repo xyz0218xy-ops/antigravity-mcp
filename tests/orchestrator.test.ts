@@ -134,6 +134,36 @@ describe("PoolOrchestrator", () => {
     assert.match(turn2.thinkingOutput, /OAuth2 refresh detail V2/);
   });
 
+  it("reuses persisted web chatUrl and startNewChat=false on same-session follow-up", async () => {
+    const seenOpts: Array<{ chatUrl?: string; startNewChat?: boolean; prompt: string }> = [];
+    const { orchestrator } = setup({
+      aistudioRemaining: 5,
+      geminiRemaining: 25,
+      geminiThink: async (prompt, opts) => {
+        seenOpts.push({ chatUrl: opts?.chatUrl, startNewChat: opts?.startNewChat, prompt });
+        return {
+          text: seenOpts.length === 1 ? "First turn design\nSTATUS: DONE" : "Second turn refinement\nSTATUS: DONE",
+          transport: "gemini_web",
+          needsContinue: false,
+          chatUrl: "https://gemini.google.com/app/chat_998877",
+        };
+      },
+    });
+
+    const t1 = await orchestrator.think({ task: "Design cache layer", sessionId: "native_chat_1" });
+    assert.equal(t1.status, "completed");
+    assert.equal(seenOpts[0].chatUrl, undefined);
+    assert.equal(seenOpts[0].startNewChat, true);
+
+    const t2 = await orchestrator.think({ task: "Add TTL eviction", sessionId: "native_chat_1" });
+    assert.equal(t2.status, "completed");
+    assert.equal(seenOpts[1].chatUrl, "https://gemini.google.com/app/chat_998877");
+    assert.equal(seenOpts[1].startNewChat, false);
+    // Native follow-up skips re-stuffing Turn 1 text since Gemini keeps native context/KV cache
+    assert.doesNotMatch(seenOpts[1].prompt, /First turn design/);
+    assert.match(seenOpts[1].prompt, /Add TTL eviction/);
+  });
+
   it("routes directly to Gemini when AI Studio is below 10", async () => {
     const { orchestrator, ledger } = setup({ aistudioRemaining: 9, geminiRemaining: 15 });
     const res = await orchestrator.think({ task: "Fix auth bug" });

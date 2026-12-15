@@ -73,6 +73,32 @@ export function buildFollowUpPrompt(
   return lines.join("\n");
 }
 
+/**
+ * Concise follow-up prompt when continuing inside the exact same native Web chat thread
+ * (maximizes native KV cache hit and avoids re-sending previous turns).
+ */
+export function buildNativeFollowUpPrompt(
+  followUpTask: string,
+  context?: string
+): string {
+  const lines = [
+    "继续在当前同一对话中处理本轮新需求/报错修复（请直接基于上方已有的上下文与代码继续推导，不要重复铺垫前文）。",
+    "",
+    `### 本轮新需求 / 追问\n${followUpTask.trim()}`,
+  ];
+
+  if (context && context.trim()) {
+    lines.push("", `### 本轮补充上下文 / 报错片段\n${context.trim()}`);
+  }
+
+  lines.push(
+    "",
+    "请直接输出修改后的完整代码/精确变更清单与验证命令，并在最后一行单独输出 `STATUS: DONE` 或 `STATUS: CONTINUE`。"
+  );
+
+  return lines.join("\n");
+}
+
 export function buildHandoffSummaryPrompt(
   originalTask: string,
   accumulatedThinking: string

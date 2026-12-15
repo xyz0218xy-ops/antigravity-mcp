@@ -111,6 +111,13 @@ export class SessionStore {
     this.save(record);
   }
 
+  setPoolUrl(record: SessionRecord, pool: PoolId, chatUrl: string): void {
+    if (!chatUrl || !chatUrl.trim()) return;
+    record.poolUrls = record.poolUrls ?? {};
+    record.poolUrls[pool] = chatUrl.trim();
+    this.save(record);
+  }
+
   listRecent(limit = 10): SessionRecord[] {
     if (!fs.existsSync(this.sessionsDir)) return [];
     const files = fs

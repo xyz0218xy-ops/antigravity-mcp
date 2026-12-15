@@ -43,6 +43,7 @@ export class GeminiWebProvider implements ThinkingProvider {
           const res = await runWebPromptDetailed(appPage, {
             pool: "gemini",
             url: this.config.pools.gemini.url,
+            chatUrl: opts?.chatUrl,
             selectors: this.config.selectors.gemini,
             prompt,
             timeoutMs,
@@ -56,6 +57,7 @@ export class GeminiWebProvider implements ThinkingProvider {
             transport: "gemini_app",
             needsContinue: false,
             uiState: res.uiState,
+            chatUrl: res.chatUrl,
           };
         } catch (err) {
           // Gemini Desktop App and Gemini Web share the exact same quota pool!
@@ -74,6 +76,7 @@ export class GeminiWebProvider implements ThinkingProvider {
       const res = await runWebPromptDetailed(page, {
         pool: "gemini",
         url: this.config.pools.gemini.url,
+        chatUrl: opts?.chatUrl,
         selectors: this.config.selectors.gemini,
         prompt,
         timeoutMs,
@@ -87,12 +90,14 @@ export class GeminiWebProvider implements ThinkingProvider {
         transport: "gemini_web",
         needsContinue: false,
         uiState: res.uiState,
+        chatUrl: res.chatUrl,
       };
     });
   }
 
   think(prompt: string, opts?: ProviderCallOptions): Promise<ProviderThinkResult> {
-    return this.execute(prompt, true, opts);
+    const startNewChat = opts?.startNewChat ?? !opts?.chatUrl;
+    return this.execute(prompt, startNewChat, opts);
   }
 
   summarize(prompt: string, opts?: ProviderCallOptions): Promise<ProviderThinkResult> {

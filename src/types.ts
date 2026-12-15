@@ -79,6 +79,7 @@ export interface SessionRecord {
   handoffPacket: HandoffPacket | null;
   history: HandoffEntry[];
   turns?: SessionTurn[];
+  poolUrls?: Partial<Record<PoolId, string>>;
 }
 
 export interface ThinkRequest {
@@ -126,6 +127,7 @@ export interface ProviderThinkResult {
   transport: TransportId;
   needsContinue: boolean;
   uiState?: AppliedUiState;
+  chatUrl?: string;
 }
 
 export class PoolQuotaExhaustedError extends Error {

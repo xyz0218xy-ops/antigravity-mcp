@@ -1,7 +1,7 @@
 import { BrowserManager } from "../browser/browser-manager.js";
 import { AppConfig, ProviderThinkResult } from "../types.js";
 import { ProviderCallOptions, ThinkingProvider } from "./base.js";
-import { runWebPrompt } from "./web-runner.js";
+import { runWebPromptDetailed } from "./web-runner.js";
 
 export class AiStudioWebProvider implements ThinkingProvider {
   public readonly id = "aistudio" as const;
@@ -21,9 +21,10 @@ export class AiStudioWebProvider implements ThinkingProvider {
   ): Promise<ProviderThinkResult> {
     return this.browserManager.withLock(async () => {
       const page = await this.browserManager.getPage("aistudio", this.config.pools.aistudio.url);
-      const text = await runWebPrompt(page, {
+      const res = await runWebPromptDetailed(page, {
         pool: "aistudio",
         url: this.config.pools.aistudio.url,
+        chatUrl: opts?.chatUrl,
         selectors: this.config.selectors.aiStudio,
         prompt,
         timeoutMs: opts?.timeoutMs ?? this.config.browser.responseTimeoutMs,
@@ -32,15 +33,17 @@ export class AiStudioWebProvider implements ThinkingProvider {
         submitShortcut: "Control+Enter",
       });
       return {
-        text,
+        text: res.text,
         transport: this.transport,
         needsContinue: false,
+        chatUrl: res.chatUrl,
       };
     });
   }
 
   think(prompt: string, opts?: ProviderCallOptions): Promise<ProviderThinkResult> {
-    return this.execute(prompt, true, opts);
+    const startNewChat = opts?.startNewChat ?? !opts?.chatUrl;
+    return this.execute(prompt, startNewChat, opts);
   }
 
   summarize(prompt: string, opts?: ProviderCallOptions): Promise<ProviderThinkResult> {

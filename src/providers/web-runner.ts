@@ -16,6 +16,7 @@ export type SubmitShortcut = "Control+Enter" | "Enter";
 export interface WebPromptOptions {
   pool: PoolId;
   url: string;
+  chatUrl?: string;
   selectors: SelectorConfig;
   prompt: string;
   timeoutMs: number;
@@ -28,6 +29,7 @@ export interface WebPromptOptions {
 export interface WebPromptResult {
   text: string;
   uiState?: AppliedUiState;
+  chatUrl?: string;
 }
 
 const AUTH_URL_PATTERNS = [
@@ -556,6 +558,32 @@ async function applyGeminiUiOptions(
   return state;
 }
 
+function isPersistedChatUrl(pool: PoolId, currentUrl: string): boolean {
+  if (!currentUrl) return false;
+  try {
+    const u = new URL(currentUrl);
+    if (pool === "gemini") {
+      return /^\/app\/[a-zA-Z0-9_-]+/.test(u.pathname);
+    }
+    if (pool === "aistudio") {
+      return /^\/prompts\/[a-zA-Z0-9_-]+/.test(u.pathname) && !u.pathname.endsWith("/new_chat");
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function sameChatUrl(a: string, b: string): boolean {
+  try {
+    const ua = new URL(a);
+    const ub = new URL(b);
+    return ua.origin === ub.origin && ua.pathname.replace(/\/+$/, "") === ub.pathname.replace(/\/+$/, "");
+  } catch {
+    return false;
+  }
+}
+
 export async function runWebPromptDetailed(
   page: Page,
   opts: WebPromptOptions
@@ -563,6 +591,7 @@ export async function runWebPromptDetailed(
   const {
     pool,
     url,
+    chatUrl,
     selectors,
     prompt,
     timeoutMs,
@@ -572,7 +601,12 @@ export async function runWebPromptDetailed(
     geminiUi,
   } = opts;
 
-  if (startNewChat || !page.url().startsWith(new URL(url).origin)) {
+  const hasSavedChat = Boolean(chatUrl && isPersistedChatUrl(pool, chatUrl));
+  if (hasSavedChat && chatUrl) {
+    if (!sameChatUrl(page.url(), chatUrl)) {
+      await page.goto(chatUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    }
+  } else if (startNewChat || !page.url().startsWith(new URL(url).origin)) {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
   }
 
@@ -710,7 +744,16 @@ export async function runWebPromptDetailed(
           pool,
           chars: lastText.length,
         });
-        return { text: lastText, uiState };
+        let resolvedChatUrl = page.url();
+        if (!isPersistedChatUrl(pool, resolvedChatUrl)) {
+          await page.waitForTimeout(600);
+          resolvedChatUrl = page.url();
+        }
+        return {
+          text: lastText,
+          uiState,
+          chatUrl: isPersistedChatUrl(pool, resolvedChatUrl) ? resolvedChatUrl : undefined,
+        };
       }
     }
   }
@@ -720,7 +763,12 @@ export async function runWebPromptDetailed(
       pool,
       chars: lastText.length,
     });
-    return { text: lastText, uiState };
+    const resolvedChatUrl = page.url();
+    return {
+      text: lastText,
+      uiState,
+      chatUrl: isPersistedChatUrl(pool, resolvedChatUrl) ? resolvedChatUrl : undefined,
+    };
   }
 
   throw new PoolTransientError(

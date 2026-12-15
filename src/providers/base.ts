@@ -3,6 +3,8 @@ import { PoolId, ProviderThinkResult, TransportId } from "../types.js";
 export interface ProviderCallOptions {
   timeoutMs?: number;
   stabilityMs?: number;
+  chatUrl?: string;
+  startNewChat?: boolean;
 }
 
 export interface ThinkingProvider {

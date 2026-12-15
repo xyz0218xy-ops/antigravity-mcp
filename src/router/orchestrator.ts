@@ -16,6 +16,7 @@ import {
 import {
   buildFollowUpPrompt,
   buildHandoffSummaryPrompt,
+  buildNativeFollowUpPrompt,
   buildResumePrompt,
   buildThinkingPrompt,
   parseHandoffPacketFromSummary,
@@ -216,17 +217,21 @@ export class PoolOrchestrator {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const provider = this.providers[currentPool]!;
+      const savedChatUrl = session.poolUrls?.[currentPool];
       const prompt = session.handoffPacket
         ? buildResumePrompt(effectiveTask, session.handoffPacket, req.context)
-        : session.accumulatedThinking.trim()
-          ? buildFollowUpPrompt(session, effectiveTask, req.context)
-          : buildThinkingPrompt(effectiveTask, req.context);
+        : savedChatUrl
+          ? buildNativeFollowUpPrompt(effectiveTask, req.context)
+          : session.accumulatedThinking.trim()
+            ? buildFollowUpPrompt(session, effectiveTask, req.context)
+            : buildThinkingPrompt(effectiveTask, req.context);
 
       try {
         logger.info("Dispatching thinking task to external pool", {
           sessionId: session.sessionId,
           pool: currentPool,
           attempt,
+          reusingChatUrl: Boolean(savedChatUrl),
           hasHandoffPacket: Boolean(session.handoffPacket),
           hasPriorHistory: Boolean(session.accumulatedThinking),
           remainingBefore: this.ledger.getRemaining(currentPool),
@@ -235,7 +240,13 @@ export class PoolOrchestrator {
         const rawResult = await provider.think(prompt, {
           timeoutMs: this.config.browser.responseTimeoutMs,
           stabilityMs: this.config.browser.stabilityMs,
+          chatUrl: savedChatUrl,
+          startNewChat: !savedChatUrl,
         });
+
+        if (rawResult.chatUrl) {
+          this.sessions.setPoolUrl(session, currentPool, rawResult.chatUrl);
+        }
 
         const parsed = parseThinkingOutput(rawResult.text);
         const updatedQuota = this.ledger.consume(currentPool, 1);
