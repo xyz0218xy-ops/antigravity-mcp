@@ -449,7 +449,8 @@ export async function runQuickstartCommand(args: string[]): Promise<number> {
   } else if (alreadyLoggedIn && !forceLogin) {
     writeOut("[就绪] 检测到本地已保存 Google 登录态，无需重复登录！（如需换号重登可运行 npm run login）");
   } else {
-    const loginCode = await runLoginCommand(["both"]);
+    const loginTarget = config.pools.aistudio.enabled ? "both" : "gemini";
+    const loginCode = await runLoginCommand([loginTarget]);
     if (loginCode !== 0) {
       return loginCode;
     }
