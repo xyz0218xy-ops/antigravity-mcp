@@ -398,7 +398,7 @@ async function applyGeminiUiOptions(
     await findFirstVisible(
       page,
       ["chat-spark-toggle button.gem-segmented-button-action", "button.gem-segmented-button-action"],
-      3000
+      7000
     );
     let clicked = false;
     for (const label of labels) {
@@ -452,7 +452,7 @@ async function applyGeminiUiOptions(
         "button[aria-label*='模型']",
         "button[aria-label*='model' i]",
       ],
-      4000
+      7000
     );
 
     const modelTokens = ui.preferredModel
