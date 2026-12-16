@@ -5,6 +5,7 @@ import { ALL_POOL_IDS, AppConfig, PoolId, QuotaPoolState, QuotaSnapshot } from "
 
 export interface PoolLedgerConfig {
   enabled?: boolean;
+  unlimited?: boolean;
   dailyLimit: number;
   totalQuotaLimit?: number | null;
   resetHourLocal: number;
@@ -95,6 +96,7 @@ export class QuotaLedger {
     this.poolCfgs = {
       aistudio_api: {
         enabled: opts.aistudio_api?.enabled ?? false,
+        unlimited: opts.aistudio_api?.unlimited ?? false,
         dailyLimit: opts.aistudio_api?.dailyLimit ?? 100,
         totalQuotaLimit: opts.aistudio_api?.totalQuotaLimit ?? null,
         resetHourLocal: opts.aistudio_api?.resetHourLocal ?? 0,
@@ -102,6 +104,7 @@ export class QuotaLedger {
       },
       bonus_api: {
         enabled: opts.bonus_api?.enabled ?? false,
+        unlimited: opts.bonus_api?.unlimited ?? false,
         dailyLimit: opts.bonus_api?.dailyLimit ?? 200,
         totalQuotaLimit: opts.bonus_api?.totalQuotaLimit ?? null,
         resetHourLocal: opts.bonus_api?.resetHourLocal ?? 0,
@@ -109,6 +112,7 @@ export class QuotaLedger {
       },
       aistudio: {
         enabled: opts.aistudio.enabled ?? true,
+        unlimited: opts.aistudio.unlimited ?? false,
         dailyLimit: opts.aistudio.dailyLimit,
         totalQuotaLimit: opts.aistudio.totalQuotaLimit ?? null,
         resetHourLocal: opts.aistudio.resetHourLocal,
@@ -116,6 +120,7 @@ export class QuotaLedger {
       },
       gemini: {
         enabled: opts.gemini.enabled ?? true,
+        unlimited: opts.gemini.unlimited ?? false,
         dailyLimit: opts.gemini.dailyLimit,
         totalQuotaLimit: opts.gemini.totalQuotaLimit ?? null,
         resetHourLocal: opts.gemini.resetHourLocal,
@@ -153,6 +158,7 @@ export class QuotaLedger {
     return {
       pool,
       enabled: poolCfg.enabled,
+      unlimited: poolCfg.unlimited,
       dailyLimit: poolCfg.dailyLimit,
       used: 0,
       remaining: poolCfg.dailyLimit,
@@ -205,6 +211,7 @@ export class QuotaLedger {
       ...rawPool,
       pool,
       enabled: cfg.enabled,
+      unlimited: cfg.unlimited,
       dailyLimit,
       used,
       remaining,
@@ -377,7 +384,9 @@ export class QuotaLedger {
     const s = this.state[pool];
     if (!s.enabled) return false;
     const cooling = s.exhaustedUntil ? this.nowFn() < Date.parse(s.exhaustedUntil) : false;
-    return !cooling && this.computeEffectiveRemaining(s) >= s.threshold;
+    if (cooling) return false;
+    if (s.unlimited) return true;
+    return this.computeEffectiveRemaining(s) >= s.threshold;
   }
 
   canSummarize(pool: PoolId): boolean {
@@ -385,7 +394,9 @@ export class QuotaLedger {
     const s = this.state[pool];
     if (!s.enabled) return false;
     const cooling = s.exhaustedUntil ? this.nowFn() < Date.parse(s.exhaustedUntil) : false;
-    return !cooling && this.computeEffectiveRemaining(s) >= 1;
+    if (cooling) return false;
+    if (s.unlimited) return true;
+    return this.computeEffectiveRemaining(s) >= 1;
   }
 
   getStatus(): QuotaSnapshot {
@@ -410,7 +421,9 @@ export class QuotaLedger {
     const delta = Math.max(0, Math.floor(amount));
     s.used += delta;
     s.lifetimeUsed += delta;
-    s.remaining = Math.max(0, s.remaining - delta);
+    if (!s.unlimited) {
+      s.remaining = Math.max(0, s.remaining - delta);
+    }
     s.lastObservedSignal = `consumed:${delta}`;
     s.updatedAt = new Date(this.nowFn()).toISOString();
     this.persistState();

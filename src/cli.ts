@@ -297,7 +297,7 @@ export async function runDoctorCommand(): Promise<number> {
     {
       ok: true,
       label: "Quota Ledger",
-      detail: `AI Studio Web: ${ledger.getRemaining("aistudio")} | Gemini: ${ledger.getRemaining("gemini")} | Free API: ${ledger.isEnabled("aistudio_api") ? ledger.getRemaining("aistudio_api") : "disabled"} | Bonus API: ${ledger.isEnabled("bonus_api") ? ledger.getRemaining("bonus_api") : "disabled"} | Threshold: ${ledger.getThreshold()}`,
+      detail: `AI Studio Web: ${ledger.getStatus().aistudio.unlimited ? "unlimited" : ledger.getRemaining("aistudio")} | Gemini: ${ledger.getStatus().gemini.unlimited ? "unlimited" : ledger.getRemaining("gemini")} | Free API: ${ledger.isEnabled("aistudio_api") ? ledger.getRemaining("aistudio_api") : "disabled"} | Bonus API: ${ledger.isEnabled("bonus_api") ? ledger.getRemaining("bonus_api") : "disabled"}`,
     },
   ];
 
@@ -334,10 +334,10 @@ export async function runStatusCommand(): Promise<number> {
     `Pool [bonus_api]   : ${status.bonus_api.enabled ? `${status.bonus_api.remaining}/${status.bonus_api.dailyLimit} remaining (lifetime=${status.bonus_api.lifetimeUsed}/${status.bonus_api.totalQuotaLimit ?? "unlimited"})` : "DISABLED (Web-only default)"}`
   );
   writeOut(
-    `Pool [aistudio]    : ${status.aistudio.enabled ? `${status.aistudio.remaining}/${status.aistudio.dailyLimit} remaining | cooling=${Boolean(status.aistudio.exhaustedUntil)} | resetAt=${status.aistudio.resetAt}` : "DISABLED"}`
+    `Pool [aistudio]    : ${status.aistudio.enabled ? `${status.aistudio.unlimited ? "UNLIMITED" : `${status.aistudio.remaining}/${status.aistudio.dailyLimit} remaining`} | used=${status.aistudio.used} | cooling=${Boolean(status.aistudio.exhaustedUntil)}` : "DISABLED"}`
   );
   writeOut(
-    `Pool [gemini]      : ${status.gemini.enabled ? `${status.gemini.remaining}/${status.gemini.dailyLimit} remaining | cooling=${Boolean(status.gemini.exhaustedUntil)} | transport=${desktopApp.recommendedTransport} | resetAt=${status.gemini.resetAt}` : "DISABLED"}`
+    `Pool [gemini]      : ${status.gemini.enabled ? `${status.gemini.unlimited ? "UNLIMITED" : `${status.gemini.remaining}/${status.gemini.dailyLimit} remaining`} | used=${status.gemini.used} | cooling=${Boolean(status.gemini.exhaustedUntil)} | transport=${desktopApp.recommendedTransport}` : "DISABLED"}`
   );
 
   const recent = sessions.listRecent(5);

@@ -34,7 +34,9 @@ describe("PoolOrchestrator", () => {
     // Enable both web pools with aistudio->gemini priority for two-pool relay test cases
     config.priority = ["aistudio", "gemini"];
     config.pools.aistudio.enabled = true;
+    config.pools.aistudio.unlimited = false;
     config.pools.gemini.enabled = true;
+    config.pools.gemini.unlimited = false;
     const ledger = QuotaLedger.fromConfig(config);
     if (opts?.aistudioRemaining !== undefined) {
       ledger.calibrate("aistudio", { remaining: opts.aistudioRemaining });

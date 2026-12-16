@@ -16,6 +16,7 @@ export type TransportId =
 export interface QuotaPoolState {
   pool: PoolId;
   enabled: boolean;
+  unlimited?: boolean;
   dailyLimit: number;
   used: number;
   remaining: number;
@@ -201,6 +202,7 @@ export interface AppConfig {
     bonus_api: ApiPoolConfig;
     aistudio: {
       enabled: boolean;
+      unlimited?: boolean;
       dailyLimit: number;
       resetHourLocal: number;
       cooldownMinutes: number;
@@ -208,6 +210,7 @@ export interface AppConfig {
     };
     gemini: {
       enabled: boolean;
+      unlimited?: boolean;
       dailyLimit: number;
       resetHourLocal: number;
       cooldownMinutes: number;

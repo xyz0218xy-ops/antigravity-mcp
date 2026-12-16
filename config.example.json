@@ -25,6 +25,7 @@
     },
     "aistudio": {
       "enabled": false,
+      "unlimited": true,
       "dailyLimit": 100,
       "resetHourLocal": 0,
       "cooldownMinutes": 60,
@@ -32,6 +33,7 @@
     },
     "gemini": {
       "enabled": true,
+      "unlimited": true,
       "dailyLimit": 50,
       "resetHourLocal": 0,
       "cooldownMinutes": 60,

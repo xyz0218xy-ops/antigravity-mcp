@@ -283,6 +283,7 @@ export function createDefaultConfig(projectRoot = resolveProjectRoot()): AppConf
       },
       aistudio: {
         enabled: false,
+        unlimited: true,
         dailyLimit: 100,
         resetHourLocal: 0,
         cooldownMinutes: 60,
@@ -290,6 +291,7 @@ export function createDefaultConfig(projectRoot = resolveProjectRoot()): AppConf
       },
       gemini: {
         enabled: true,
+        unlimited: true,
         dailyLimit: 50,
         resetHourLocal: 0,
         cooldownMinutes: 60,
@@ -436,6 +438,7 @@ export function loadConfig(configPathOverride?: string): AppConfig {
       },
       aistudio: {
         enabled: raw.pools?.aistudio?.enabled ?? defaults.pools.aistudio.enabled,
+        unlimited: raw.pools?.aistudio?.unlimited ?? defaults.pools.aistudio.unlimited,
         dailyLimit: clampInt(raw.pools?.aistudio?.dailyLimit, defaults.pools.aistudio.dailyLimit, 1),
         resetHourLocal: clampInt(raw.pools?.aistudio?.resetHourLocal, defaults.pools.aistudio.resetHourLocal, 0) % 24,
         cooldownMinutes: clampInt(raw.pools?.aistudio?.cooldownMinutes, defaults.pools.aistudio.cooldownMinutes, 1),
@@ -443,6 +446,7 @@ export function loadConfig(configPathOverride?: string): AppConfig {
       },
       gemini: {
         enabled: raw.pools?.gemini?.enabled ?? defaults.pools.gemini.enabled,
+        unlimited: raw.pools?.gemini?.unlimited ?? defaults.pools.gemini.unlimited,
         dailyLimit: clampInt(raw.pools?.gemini?.dailyLimit, defaults.pools.gemini.dailyLimit, 1),
         resetHourLocal: clampInt(raw.pools?.gemini?.resetHourLocal, defaults.pools.gemini.resetHourLocal, 0) % 24,
         cooldownMinutes: clampInt(raw.pools?.gemini?.cooldownMinutes, defaults.pools.gemini.cooldownMinutes, 1),

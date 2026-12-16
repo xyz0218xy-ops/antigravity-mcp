@@ -46,6 +46,24 @@ describe("QuotaLedger", () => {
     assert.equal(ledger.canSummarize("aistudio"), true);
   });
 
+  it("allows unlimited web pools without local count cap or threshold blocking", () => {
+    const now = { ms: new Date(2026, 11, 14, 10, 0, 0).getTime() };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gemini-pool-unlim-"));
+    tempDirs.push(dir);
+    const ledger = new QuotaLedger({
+      filePath: path.join(dir, "quota-ledger.json"),
+      aistudio: { dailyLimit: 100, unlimited: true, resetHourLocal: 0, cooldownMinutes: 30 },
+      gemini: { dailyLimit: 50, unlimited: true, resetHourLocal: 0, cooldownMinutes: 30 },
+      threshold: 10,
+      nowFn: () => now.ms,
+    });
+
+    ledger.consume("gemini", 120);
+    assert.equal(ledger.getStatus().gemini.used, 120);
+    assert.equal(ledger.canAcceptThinking("gemini"), true);
+    assert.equal(ledger.canAcceptThinking("aistudio"), true);
+  });
+
   it("persists calibrated threshold without overwriting it on refresh or reload", () => {
     const now = { ms: new Date(2026, 11, 14, 10, 0, 0).getTime() };
     const { ledger, filePath } = makeLedger(now);
