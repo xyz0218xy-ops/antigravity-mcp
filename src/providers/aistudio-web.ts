@@ -36,7 +36,8 @@ export class AiStudioWebProvider implements ThinkingProvider {
         text: res.text,
         transport: this.transport,
         needsContinue: false,
-        chatUrl: res.chatUrl,
+        partialResponse: res.partialResponse,
+        chatUrl: res.chatUrl
       };
     });
   }

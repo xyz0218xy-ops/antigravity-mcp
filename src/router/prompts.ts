@@ -14,25 +14,81 @@ export function stripUiChromeNoise(raw: string): string {
   return lines.join("\n").trim();
 }
 
+export type PromptIntent = "qa" | "coding";
+
+const FORCE_QA_PATTERNS: RegExp[] = [
+  /暂不改代码/,
+  /先不改代码/,
+  /不要改代码/,
+  /别改代码/,
+  /不用写代码/,
+  /先回答我/,
+  /仅分析/,
+  /只分析/,
+  /纯问答/,
+  /先讨论/,
+  /\bno\s+code\s+changes?\b/i,
+  /\banswer\s+only\b/i,
+];
+
+const STRONG_CODING_PATTERNS: RegExp[] = [
+  /(修改|重构|实现|新增|编写|补全|落盘|修复|改造|优化代码|改一下|都修改)/,
+  /(报错|异常|崩溃|编译失败|类型错误|测试失败|stack\s*trace|TypeError|ReferenceError|SyntaxError|TS\d{4})/i,
+  /(完整代码|精确修改|diff|patch|单元测试|构建命令|脚本)/i,
+  /\b[\w./-]+\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|cpp|c|h|json|yaml|yml|sh|ps1)\b/i,
+];
+
+const QA_QUESTION_PATTERNS: RegExp[] = [
+  /(能不能|可不可行|为什么|怎么看|是不是|区别|对比|原理|机制|优缺点|评估|分析一下|解释一下|建议)/,
+  /\?$|？$/,
+];
+
+export function detectPromptIntent(task: string, context?: string): PromptIntent {
+  const combined = `${task ?? ""}\n${context ?? ""}`.trim();
+  if (!combined) return "qa";
+  if (FORCE_QA_PATTERNS.some((re) => re.test(combined))) return "qa";
+  if (STRONG_CODING_PATTERNS.some((re) => re.test(combined))) return "coding";
+  if (QA_QUESTION_PATTERNS.some((re) => re.test(combined))) return "qa";
+  return "coding";
+}
+
 export function buildThinkingPrompt(task: string, context?: string): string {
+  const intent = detectPromptIntent(task, context);
+  if (intent === "qa") {
+    const sections = [
+      "请作为资深系统架构师，针对以下问题给出客观、深入、直白的中文解答。",
+      "",
+      "回答要求：",
+      "1. 先给明确结论，再按逻辑分层拆解原因、边界条件与取舍建议；不要套用“完整代码清单 / 构建验证命令”等模板八股文。",
+      "2. 严格区分“已验证事实”与“工程推断”，不讲空泛套话；除非问题需要示例，否则不要强行附带无意义代码。",
+      "3. 在回复最后一行单独输出 `STATUS: DONE`（不要加多余标点）。",
+      "",
+      `### 用户问题\n${task.trim()}`,
+    ];
+    if (context && context.trim()) {
+      sections.push("", `### 相关上下文\n${context.trim()}`);
+    }
+    return sections.join("\n");
+  }
+
   const sections = [
-    "请作为资深系统架构师与全栈主程，针对以下任务进行深度思考，并输出完整、可直接落盘运行的代码与构建验证命令（不要省略关键代码或使用 `// ...其余省略`）。",
+    "请作为资深全栈主程，针对以下开发/排错任务进行深度分析，并输出可直接落盘运行的代码修改方案。",
     "",
-    "请按以下结构输出：",
-    "## 深度思考与架构设计",
-    "（分析需求、边界条件、技术选型与模块拆分）",
+    "硬性工程约束：",
+    "1. 严格对齐给定上下文中的真实文件路径、类型定义、导出签名与调用约定；禁止捏造不存在的模块或工具函数。",
+    "2. 优先复用现有工具与最小侵入改动，避免无故重写无关模块。",
+    "3. 完整覆盖边界条件：空值/缺省参数、异步超时与竞态、错误路径回退、资源与弹层清理。",
+    "4. 禁止省略关键代码或使用 `// ...其余省略`；小中型文件给完整代码，大文件给精确可定位的修改块。",
     "",
+    "请按以下精简结构输出：",
+    "## 问题定位与修改要点",
     "## 完整代码与文件清单",
-    "（逐个列出每个需新建或修改的精确文件路径，并给出**可直接落盘运行的完整代码**或精确修改对照块）",
-    "",
     "## 构建与验证命令",
-    "（按顺序列出依赖安装、编译构建、测试运行与预期通过标准）",
-    "",
-    "## 风险与注意事项",
+    "## 风险与边界说明",
     "",
     "在回复最后一行，必须单独输出以下状态标记之一（不要加多余标点）：",
-    "- 如果思考、构建步骤和完整代码已经全部给齐：`STATUS: DONE`",
-    "- 如果代码量极大、本轮尚未列完需要下一轮继续：`STATUS: CONTINUE`",
+    "- 思考、构建步骤和完整代码已全部给齐：`STATUS: DONE`",
+    "- 代码量极大、本轮尚未列完需要下一轮继续：`STATUS: CONTINUE`",
     "",
     `### 用户任务\n${task.trim()}`,
   ];
@@ -49,8 +105,11 @@ export function buildFollowUpPrompt(
   followUpTask: string,
   context?: string
 ): string {
+  const intent = detectPromptIntent(followUpTask, context);
   const lines = [
-    "你是资深系统架构师与全栈主程，正在同一会话（Session）中继续跟进后续问题。请结合此前已完成的思考与代码方案，直接针对本次追问输出精确的增量/完整代码与构建验证命令，供本地 Agent（Antigravity）直接落盘执行。",
+    intent === "qa"
+      ? "请结合此前讨论记录，直接、客观地回答本轮追问，无需套用代码清单或构建命令模板。"
+      : "你是资深全栈主程，正在同一会话（Session）中继续跟进后续开发/修复任务。请严格对齐已有类型与接口，输出最小侵入、可直接落盘的精确代码与验证命令。",
     "",
     `### 初始任务\n${session.originalTask.trim()}`,
     "",
@@ -66,7 +125,9 @@ export function buildFollowUpPrompt(
 
   lines.push(
     "",
-    "请给出涉及文件的完整/精确修改代码与验证命令，并在最后一行单独输出 `STATUS: DONE`（本轮完成）或 `STATUS: CONTINUE`（仍需下一轮续接）。"
+    intent === "qa"
+      ? "在回复最后一行单独输出 `STATUS: DONE`（不要加多余标点）。"
+      : "请给出涉及文件的完整/精确修改代码与验证命令，并在最后一行单独输出 `STATUS: DONE`（本轮完成）或 `STATUS: CONTINUE`（仍需下一轮续接）。"
   );
 
   return lines.join("\n");
@@ -80,8 +141,23 @@ export function buildNativeFollowUpPrompt(
   followUpTask: string,
   context?: string
 ): string {
+  const intent = detectPromptIntent(followUpTask, context);
+  if (intent === "qa") {
+    const lines = [
+      "继续在当前同一对话中直接回答以下追问（基于上方已有上下文即可，不要重复铺垫，也不要强行套用代码清单或构建命令模板）。",
+      "",
+      `### 本轮追问\n${followUpTask.trim()}`,
+    ];
+    if (context && context.trim()) {
+      lines.push("", `### 补充上下文\n${context.trim()}`);
+    }
+    lines.push("", "在回复最后一行单独输出 `STATUS: DONE`（不要加多余标点）。");
+    return lines.join("\n");
+  }
+
   const lines = [
-    "继续在当前同一对话中处理本轮新需求/报错修复（请直接基于上方已有的上下文与代码继续推导，不要重复铺垫前文）。",
+    "继续在当前同一对话中处理本轮开发/报错修复（请直接基于上方已有上下文与代码继续推导，不要重复铺垫前文）。",
+    "要求：严格对齐已有类型与导出签名、最小侵入改动、覆盖空值/超时/异常边界、禁止使用 `// ...省略`。",
     "",
     `### 本轮新需求 / 追问\n${followUpTask.trim()}`,
   ];
@@ -92,7 +168,7 @@ export function buildNativeFollowUpPrompt(
 
   lines.push(
     "",
-    "请直接输出修改后的完整代码/精确变更清单与验证命令，并在最后一行单独输出 `STATUS: DONE` 或 `STATUS: CONTINUE`。"
+    "请直接输出修改要点、完整代码/精确变更块与验证命令，并在最后一行单独输出 `STATUS: DONE` 或 `STATUS: CONTINUE`。"
   );
 
   return lines.join("\n");

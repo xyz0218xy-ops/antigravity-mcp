@@ -291,6 +291,34 @@ export class PoolOrchestrator {
           cleanTask
         );
 
+        if (rawResult.partialResponse) {
+          const partialPacket = parseHandoffPacketFromSummary(
+            session.sessionId,
+            session.originalTask,
+            currentPool,
+            `网页响应超时，以下内容可能不完整：\n${parsed.cleanText.slice(-1200)}`,
+            session.accumulatedThinking
+          );
+          this.sessions.setHandoffPacket(session, partialPacket);
+          excludedPools.add(currentPool);
+          const nextPool =
+            handoffs < this.config.maxHandoffs
+              ? this.pickEligiblePool(undefined, excludedPools)
+              : undefined;
+          if (nextPool) {
+            currentPool = nextPool;
+            samePoolContinues = 0;
+            effectiveTask = cleanTask;
+            handoffs++;
+            continue;
+          }
+          return this.buildAntigravityFallbackResult(
+            session,
+            "网页响应在稳定完成前超时，且没有可用的后续池子；请从 handoffPacket 继续。",
+            currentCallOutputs
+          );
+        }
+
         const droppedBelowThreshold = !this.ledger.canAcceptThinking(currentPool);
 
         if (parsed.needsContinue) {
@@ -329,6 +357,33 @@ export class PoolOrchestrator {
               currentCallOutputs
             );
           }
+
+          // A CONTINUE marker must never fall through to the completed result.
+          const continuationPacket = parseHandoffPacketFromSummary(
+            session.sessionId,
+            session.originalTask,
+            currentPool,
+            parsed.cleanText.slice(-1200),
+            session.accumulatedThinking
+          );
+          this.sessions.setHandoffPacket(session, continuationPacket);
+          excludedPools.add(currentPool);
+          const nextPool =
+            handoffs < this.config.maxHandoffs
+              ? this.pickEligiblePool(undefined, excludedPools)
+              : undefined;
+          if (nextPool) {
+            currentPool = nextPool;
+            samePoolContinues = 0;
+            effectiveTask = cleanTask;
+            handoffs++;
+            continue;
+          }
+          return this.buildAntigravityFallbackResult(
+            session,
+            "模型仍标记 STATUS: CONTINUE，但续接次数或可用池子已耗尽；请从 handoffPacket 继续。",
+            currentCallOutputs
+          );
         }
 
         if (droppedBelowThreshold) {

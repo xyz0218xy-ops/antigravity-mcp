@@ -56,6 +56,7 @@ export class GeminiWebProvider implements ThinkingProvider {
             text: res.text,
             transport: "gemini_app",
             needsContinue: false,
+            partialResponse: res.partialResponse,
             uiState: res.uiState,
             chatUrl: res.chatUrl,
           };
@@ -89,6 +90,7 @@ export class GeminiWebProvider implements ThinkingProvider {
         text: res.text,
         transport: "gemini_web",
         needsContinue: false,
+        partialResponse: res.partialResponse,
         uiState: res.uiState,
         chatUrl: res.chatUrl,
       };

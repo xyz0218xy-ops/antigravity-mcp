@@ -30,6 +30,7 @@ export interface WebPromptResult {
   text: string;
   uiState?: AppliedUiState;
   chatUrl?: string;
+  partialResponse?: boolean;
 }
 
 const AUTH_URL_PATTERNS = [
@@ -377,10 +378,15 @@ async function dismissGeminiOnboardingModal(page: Page): Promise<boolean> {
   return false;
 }
 
+// Cache mode+model combinations that have been verified to have no standalone effort toggle (e.g. Gemini Neon in Task mode)
+const effortMissingModels = new Set<string>();
+
 async function applyGeminiUiOptions(
   page: Page,
-  ui: GeminiUiOptions
+  ui: GeminiUiOptions,
+  opts: { isFollowUp?: boolean } = {}
 ): Promise<AppliedUiState> {
+  const isFollowUp = Boolean(opts.isFollowUp);
   const state: AppliedUiState = {
     requestedMode: ui.mode,
     modeApplied: false,
@@ -392,13 +398,15 @@ async function applyGeminiUiOptions(
   const notes: string[] = [];
 
   // 1. Mode switch: "task" (任务模式) vs "chat" (对话模式)
-  // Wait patiently (up to 20s on slow networks; returns immediately once visible) for Angular hydration
+  // On follow-up chats (/app/<id>), Gemini often hides the top-level chat-spark-toggle because the thread already inherits its mode.
+  // Use a short 2s probe for follow-ups instead of waiting 20s and falsely reporting failure.
   if (ui.mode === "task" || ui.mode === "chat") {
     const labels = ui.mode === "task" ? ["任务", "Tasks", "Task"] : ["对话", "Chat"];
+    const modeWaitMs = isFollowUp ? 2_000 : 20_000;
     await findFirstVisible(
       page,
       ["chat-spark-toggle button.gem-segmented-button-action", "button.gem-segmented-button-action"],
-      20_000
+      modeWaitMs
     );
     let clicked = false;
     for (const label of labels) {
@@ -434,7 +442,12 @@ async function applyGeminiUiOptions(
       }
     }
     if (!clicked) {
-      notes.push(`未在当前页面找到「${ui.mode === "task" ? "任务" : "对话"}」模式切换按钮`);
+      if (isFollowUp) {
+        state.modeApplied = true;
+        notes.push(`续聊页面未显示模式切换栏，沿用当前会话既有模式 (${ui.mode})`);
+      } else {
+        notes.push(`未在当前页面找到「${ui.mode === "task" ? "任务" : "对话"}」模式切换按钮`);
+      }
     }
   } else {
     state.modeApplied = true;
@@ -490,6 +503,12 @@ async function applyGeminiUiOptions(
         state.effortApplied = true;
       }
 
+      const cacheKey = `${ui.mode ?? "default"}::${initialBadge.toLowerCase()}`;
+      if (state.modelApplied && effortTokens.length > 0 && !state.effortApplied && effortMissingModels.has(cacheKey)) {
+        state.effortApplied = true;
+        notes.push(`当前模型 (${initialBadge.slice(0, 40)}) 无独立强度开关，沿用内置推理档位`);
+      }
+
       // Only open the mode switcher popover if model or effort is not already selected!
       if ((modelTokens.length > 0 && !state.modelApplied) || (effortTokens.length > 0 && !state.effortApplied)) {
         await modelTrigger.click().catch(() => {});
@@ -538,7 +557,14 @@ async function applyGeminiUiOptions(
           notes.push(`模式选择器中未匹配到 "${ui.preferredModel}" (当前: ${afterBadge.slice(0, 60)})`);
         }
         if (!state.effortApplied && ui.reasoningEffort) {
-          notes.push(`模式选择器中未匹配到强度 "${ui.reasoningEffort}" (当前: ${afterBadge.slice(0, 60)})`);
+          if (state.modelApplied) {
+            const resolvedKey = `${ui.mode ?? "default"}::${afterBadge.toLowerCase()}`;
+            effortMissingModels.add(resolvedKey);
+            state.effortApplied = true;
+            notes.push(`当前模型 (${afterBadge.slice(0, 40)}) 无独立 "${ui.reasoningEffort}" 强度选项，已使用内置推理档位`);
+          } else {
+            notes.push(`模式选择器中未匹配到强度 "${ui.reasoningEffort}" (当前: ${afterBadge.slice(0, 60)})`);
+          }
         }
       }
 
@@ -558,8 +584,27 @@ async function applyGeminiUiOptions(
   return state;
 }
 
-function isPersistedChatUrl(pool: PoolId, currentUrl: string): boolean {
-  if (!currentUrl) return false;
+function isAllowedPoolOrigin(currentUrl: string, expectedUrl: string): boolean {
+  try {
+    const current = new URL(currentUrl);
+    const expected = new URL(expectedUrl);
+    const expectedIsSecure = expected.protocol === "https:";
+    const expectedIsLoopbackHttp =
+      expected.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]", "::1"].includes(expected.hostname);
+    return (
+      (expectedIsSecure || expectedIsLoopbackHttp) &&
+      current.protocol === expected.protocol &&
+      current.origin === expected.origin &&
+      !current.username &&
+      !current.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isPersistedChatUrl(pool: PoolId, currentUrl: string, expectedUrl: string): boolean {
+  if (!currentUrl || !isAllowedPoolOrigin(currentUrl, expectedUrl)) return false;
   try {
     const u = new URL(currentUrl);
     if (pool === "gemini") {
@@ -574,6 +619,12 @@ function isPersistedChatUrl(pool: PoolId, currentUrl: string): boolean {
   return false;
 }
 
+function assertPoolOrigin(page: Page, pool: PoolId, expectedUrl: string): void {
+  if (!isAllowedPoolOrigin(page.url(), expectedUrl)) {
+    throw new PoolTransientError(pool, "Navigation left the configured pool origin; refusing to interact with that page.");
+  }
+}
+
 function sameChatUrl(a: string, b: string): boolean {
   try {
     const ua = new URL(a);
@@ -584,11 +635,15 @@ function sameChatUrl(a: string, b: string): boolean {
   }
 }
 
-async function resolvePersistedChatUrl(page: Page, pool: PoolId): Promise<string | undefined> {
+async function resolvePersistedChatUrl(
+  page: Page,
+  pool: PoolId,
+  expectedUrl: string
+): Promise<string | undefined> {
   const deadline = Date.now() + 3000;
   while (Date.now() < deadline) {
     const current = page.url();
-    if (isPersistedChatUrl(pool, current)) {
+    if (isPersistedChatUrl(pool, current, expectedUrl)) {
       return current;
     }
     await page.waitForTimeout(300);
@@ -602,7 +657,8 @@ async function resolvePersistedChatUrl(page: Page, pool: PoolId): Promise<string
         .first()
         .getAttribute("href");
       if (href && /^\/app\/[a-zA-Z0-9_-]+/.test(href)) {
-        return `https://gemini.google.com${href}`;
+        const resolved = new URL(href, expectedUrl).href;
+        if (isPersistedChatUrl(pool, resolved, expectedUrl)) return resolved;
       }
     } catch {
       // ignore
@@ -628,12 +684,16 @@ export async function runWebPromptDetailed(
     geminiUi,
   } = opts;
 
-  const hasSavedChat = Boolean(chatUrl && isPersistedChatUrl(pool, chatUrl));
-  if (hasSavedChat && chatUrl) {
-    if (!sameChatUrl(page.url(), chatUrl)) {
-      await page.goto(chatUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  const requestedChatUrl = chatUrl?.trim();
+  if (requestedChatUrl && !isPersistedChatUrl(pool, requestedChatUrl, url)) {
+    throw new PoolTransientError(pool, "Rejected chat_url: it must match the configured pool origin and conversation path.");
+  }
+  const hasSavedChat = Boolean(requestedChatUrl);
+  if (hasSavedChat && requestedChatUrl) {
+    if (!sameChatUrl(page.url(), requestedChatUrl)) {
+      await page.goto(requestedChatUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
     }
-  } else if (startNewChat || !page.url().startsWith(new URL(url).origin)) {
+  } else if (startNewChat || !isAllowedPoolOrigin(page.url(), url)) {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
   }
 
@@ -645,6 +705,7 @@ export async function runWebPromptDetailed(
     );
   }
   await checkAuthOrCaptcha(page, pool, url);
+  assertPoolOrigin(page, pool, url);
 
   const preBanner = await detectQuotaBanner(page, selectors.quotaErrorKeywords);
   if (preBanner) {
@@ -675,9 +736,12 @@ export async function runWebPromptDetailed(
     );
   }
 
+  assertPoolOrigin(page, pool, url);
   let uiState: AppliedUiState | undefined;
   if (pool === "gemini" && geminiUi) {
-    uiState = await applyGeminiUiOptions(page, geminiUi);
+    uiState = await applyGeminiUiOptions(page, geminiUi, {
+      isFollowUp: hasSavedChat || !startNewChat,
+    });
   }
 
   const before = await countAndReadLatestTurn(page, selectors.responseTurn);
@@ -699,6 +763,7 @@ export async function runWebPromptDetailed(
   await page.waitForTimeout(300);
 
   const triggerSubmit = async () => {
+    assertPoolOrigin(page, pool, url);
     const submitBtn = await findFirstVisible(page, selectors.submit, 2000);
     if (submitBtn) {
       const isDisabled = await submitBtn.isDisabled().catch(() => false);
@@ -771,7 +836,7 @@ export async function runWebPromptDetailed(
           pool,
           chars: lastText.length,
         });
-        const chatUrlOut = await resolvePersistedChatUrl(page, pool);
+        const chatUrlOut = await resolvePersistedChatUrl(page, pool, url);
         return {
           text: lastText,
           uiState,
@@ -786,11 +851,12 @@ export async function runWebPromptDetailed(
       pool,
       chars: lastText.length,
     });
-    const chatUrlOut = await resolvePersistedChatUrl(page, pool);
+    const chatUrlOut = await resolvePersistedChatUrl(page, pool, url);
     return {
       text: lastText,
       uiState,
       chatUrl: chatUrlOut,
+      partialResponse: true,
     };
   }
 
@@ -826,17 +892,24 @@ export async function pullLatestWebTurn(
   }
 ): Promise<PullLatestResult> {
   const { pool, defaultUrl, chatUrl, selectors } = opts;
-  const targetOrigin = new URL(defaultUrl).origin;
 
-  if (chatUrl && chatUrl.trim()) {
-    await page.goto(chatUrl.trim(), { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const requestedChatUrl = chatUrl?.trim();
+  if (requestedChatUrl && !isPersistedChatUrl(pool, requestedChatUrl, defaultUrl)) {
+    throw new PoolTransientError(pool, "Rejected chat_url: it must match the configured pool origin and conversation path.");
+  }
+
+  if (requestedChatUrl) {
+    if (!sameChatUrl(page.url(), requestedChatUrl)) {
+      await page.goto(requestedChatUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    }
     await page.waitForTimeout(1500);
-  } else if (!page.url().startsWith(targetOrigin)) {
+  } else if (!isAllowedPoolOrigin(page.url(), defaultUrl)) {
     await page.goto(defaultUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
     await page.waitForTimeout(1500);
   }
 
   await checkAuthOrCaptcha(page, pool, defaultUrl);
+  assertPoolOrigin(page, pool, defaultUrl);
   if (pool === "gemini" && (await hasVisibleSignInButton(page))) {
     throw new PoolAuthRequiredError(
       pool,

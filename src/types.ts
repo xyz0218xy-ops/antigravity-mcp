@@ -130,6 +130,7 @@ export interface ProviderThinkResult {
   text: string;
   transport: TransportId;
   needsContinue: boolean;
+  partialResponse?: boolean;
   uiState?: AppliedUiState;
   chatUrl?: string;
 }

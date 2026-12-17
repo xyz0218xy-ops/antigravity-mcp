@@ -73,15 +73,18 @@ export class BrowserManager {
     this.mutexTail = prev.then(() => next, () => next);
     await prev;
 
-    const releaseCrossProc = await acquireFileLock(this.lockFilePath, {
-      timeoutMs: Math.max(this.config.browser.responseTimeoutMs + 30_000, 120_000),
-    });
-
+    let releaseCrossProc: (() => void) | undefined;
     try {
+      releaseCrossProc = await acquireFileLock(this.lockFilePath, {
+        timeoutMs: Math.max(this.config.browser.responseTimeoutMs + 30_000, 120_000),
+      });
       return await fn();
     } finally {
-      releaseCrossProc();
-      releaseInProc();
+      try {
+        releaseCrossProc?.();
+      } finally {
+        releaseInProc();
+      }
     }
   }
 

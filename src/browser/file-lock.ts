@@ -35,9 +35,32 @@ export async function acquireFileLock(
   while (Date.now() < deadline) {
     try {
       const fd = fs.openSync(lockPath, "wx");
-      const payload: LockPayload = { pid: process.pid, acquiredAt: Date.now() };
-      fs.writeFileSync(fd, JSON.stringify(payload), "utf8");
-      fs.closeSync(fd);
+      try {
+        const payload: LockPayload = { pid: process.pid, acquiredAt: Date.now() };
+        fs.writeFileSync(fd, JSON.stringify(payload), "utf8");
+      } catch (err) {
+        try {
+          fs.closeSync(fd);
+        } catch {
+          // Preserve the original write error.
+        }
+        try {
+          fs.unlinkSync(lockPath);
+        } catch {
+          // Preserve the original write error.
+        }
+        throw err;
+      }
+      try {
+        fs.closeSync(fd);
+      } catch (err) {
+        try {
+          fs.unlinkSync(lockPath);
+        } catch {
+          // Preserve the original close error.
+        }
+        throw err;
+      }
 
       let released = false;
       return () => {
@@ -59,19 +82,33 @@ export async function acquireFileLock(
         throw err;
       }
 
-      // Check whether the lock holder died or lock expired
+      // A live owner keeps the lock regardless of request duration.
       try {
         const raw = JSON.parse(fs.readFileSync(lockPath, "utf8")) as Partial<LockPayload>;
-        const deadHolder = typeof raw.pid === "number" && !isProcessAlive(raw.pid);
-        const expired =
-          typeof raw.acquiredAt === "number" && Date.now() - raw.acquiredAt > staleMs;
-        if (deadHolder || expired) {
-          fs.unlinkSync(lockPath);
-          continue;
+        const stat = fs.statSync(lockPath);
+        const validPid = typeof raw.pid === "number" && Number.isInteger(raw.pid) && raw.pid > 0;
+        const deadHolder = validPid && !isProcessAlive(raw.pid as number);
+        const expired = Date.now() - stat.mtimeMs > staleMs;
+        const malformedOwner = !validPid;
+        if (deadHolder || (malformedOwner && expired)) {
+          const latestStat = fs.statSync(lockPath);
+          const latestRaw = fs.readFileSync(lockPath, "utf8");
+          if (latestStat.ino === stat.ino && latestStat.mtimeMs === stat.mtimeMs && latestRaw === JSON.stringify(raw)) {
+            fs.unlinkSync(lockPath);
+            continue;
+          }
         }
-      } catch {
-        // File may have been released mid-read; retry immediately
-        continue;
+      } catch (err: any) {
+        if (err?.code === "ENOENT") continue;
+        try {
+          const stat = fs.statSync(lockPath);
+          if (Date.now() - stat.mtimeMs > staleMs) {
+            fs.unlinkSync(lockPath);
+            continue;
+          }
+        } catch (statErr: any) {
+          if (statErr?.code === "ENOENT") continue;
+        }
       }
 
       await sleep(pollMs);
